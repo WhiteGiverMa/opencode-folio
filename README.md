@@ -166,7 +166,7 @@ CLI 只在本地读取选定数据库，不发网络请求。导出的 Markdown 
 
 - 选中的文件以只读方式打开，不创建、不迁移、不修复，不执行写 SQL，也不读取更早的 JSON 文件存储。
 - 只读是逻辑写保护，不是零文件系统活动：SQLite 在 WAL 模式下可能创建或读取 sidecar 文件并获取锁，目录权限会影响打开。库被占用时给出有界错误（如 `E_DB_BUSY`），不会把超时当成空结果。
-- v1 使用 `session`/`message`/`part`，v2 使用 `session_v2`/`session_message`。两代布局同时存在时，仅当原生迁移标记 `migration.v1-v2` 为 completed 才按 v2 读取；未完成、无标记或有歧义的混合布局明确失败（`E_UNSUPPORTED_LAYOUT`、`E_AMBIGUOUS_LAYOUT`）。空 SQLite 文件同样不支持。
+- v1 使用 `session`/`message`/`part`，v2 使用 `session_v2`/`session_message`（存在 `session_part` 时按 `ordinal` 升序与助手消息内联 `content` 合并）。两代布局同时存在时，仅当原生迁移标记 `migration.v1-v2` 为 completed 才按 v2 读取；未完成、无标记或有歧义的混合布局明确失败（`E_UNSUPPORTED_LAYOUT`、`E_AMBIGUOUS_LAYOUT`）。空 SQLite 文件同样不支持。
 - 未知布局、坏 JSON、缺失会话或消息、I/O 失败都显式报错，不跳过记录。
 
 ## 兼容性与验证状态

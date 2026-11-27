@@ -166,7 +166,7 @@ The CLI reads only the selected local database and makes no network requests. Ex
 
 - The selected file is opened read-only: never created, migrated, or repaired, no write SQL, and the earlier JSON file storage is not read.
 - Read-only is logical write protection, not zero filesystem activity: in WAL mode SQLite may create or read sidecar files and take locks, and directory permissions can affect opening. A busy store yields a bounded error such as `E_DB_BUSY` rather than an empty result.
-- v1 uses `session`/`message`/`part`; v2 uses `session_v2`/`session_message`. When both layouts overlap, the store is read as v2 only when the native `migration.v1-v2` marker is completed. Unmarked, in-progress, or ambiguous overlaps fail explicitly (`E_UNSUPPORTED_LAYOUT`, `E_AMBIGUOUS_LAYOUT`). An empty SQLite file is unsupported too.
+- v1 uses `session`/`message`/`part`; v2 uses `session_v2`/`session_message` (and merges `session_part` rows in ascending `ordinal` order ahead of legacy inline assistant `content` when present). When both layouts overlap, the store is read as v2 only when the native `migration.v1-v2` marker is completed. Unmarked, in-progress, or ambiguous overlaps fail explicitly (`E_UNSUPPORTED_LAYOUT`, `E_AMBIGUOUS_LAYOUT`). An empty SQLite file is unsupported too.
 - Unknown layouts, bad JSON, missing sessions or messages, and I/O failures all fail explicitly; records are never skipped.
 
 ## Compatibility and verification status

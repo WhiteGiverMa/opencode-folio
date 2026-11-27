@@ -21,6 +21,10 @@ implementation. They are referenced as behavioral specifications only:
   (session_v2 / session_message tables, seq ordering, scalar user.text and
   assistant content item shapes, tool/file/error content shapes, and the
   migration.v1-v2 KV marker with {phase:"completed"}).
+- OpenCode v2.4.1, commit 6f0514052a
+  (session_part assistant content rows merged in ordinal order before legacy
+  inline content, structured shell output objects, running compaction records,
+  and tool native metadata).
 
 The design contract lives in the private O3P workspace; this repository ships
 only original implementation code, synthetic test fixtures and project
