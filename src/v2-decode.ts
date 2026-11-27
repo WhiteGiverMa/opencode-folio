@@ -23,6 +23,7 @@ function buildToolRender(item: Record<string, unknown>, state: Record<string, un
   if (state.time !== undefined) items.push({ label: "time", json: state.time })
   if (state.attachments !== undefined) items.push({ label: "attachments", json: state.attachments })
   if (item.executed !== undefined) items.push({ label: "executed", json: item.executed })
+  if (item.native !== undefined) items.push({ label: "native", json: item.native })
   if (item.providerState !== undefined) items.push({ label: "providerState", json: item.providerState })
   if (item.providerResultState !== undefined) items.push({ label: "providerResultState", json: item.providerResultState })
   if (item.time !== undefined) items.push({ label: "tool.time", json: item.time })
@@ -41,7 +42,7 @@ function toolStateOf(record: Record<string, unknown>, locator: string): Record<s
   return stateRecord
 }
 
-export function decodeMessage(row: Record<string, unknown>): NativeMessage {
+export function decodeMessage(row: Record<string, unknown>, partRows: ReadonlyArray<Record<string, unknown>> = []): NativeMessage {
   const id = requireIdentifier(row.id, "message row id")
   const sessionID = requireIdentifier(row.session_id, `message ${id} session_id`)
   const nativeType = requireIdentifier(row.type, `message ${id} type`)
@@ -119,8 +120,13 @@ export function decodeMessage(row: Record<string, unknown>): NativeMessage {
       if (!Array.isArray(data.content)) {
         throw new FolioError("E_DATA", `malformed assistant message ${id}: content is not an array`)
       }
-      for (let i = 0; i < data.content.length; i++) {
-        const item = data.content[i]
+      const hydratedParts = partRows.map((partRow, idx) => {
+        const ordinal = requireSafeInteger(partRow.ordinal, `assistant part ${id}[${idx}] ordinal`)
+        return decodeJsonRow(partRow.data, `assistant part ${id} ordinal ${ordinal}`)
+      })
+      const content = hydratedParts.length > 0 ? [...hydratedParts, ...data.content] : data.content
+      for (let i = 0; i < content.length; i++) {
+        const item = content[i]
         if (item === null || typeof item !== "object" || Array.isArray(item)) {
           throw new FolioError("E_DATA", `malformed assistant content ${id} content[${i}]`)
         }
@@ -196,6 +202,7 @@ export function decodeMessage(row: Record<string, unknown>): NativeMessage {
       items.push({ label: "status", text: status })
       items.push({ label: "command", text: command })
       if (typeof data.output === "string") items.push({ label: "output", text: data.output })
+      else if (data.output !== undefined) items.push({ label: "output", json: data.output })
       if (data.exit !== undefined) items.push({ label: "exit", json: data.exit })
       if (data.time !== undefined) items.push({ label: "time", json: data.time })
       items.push({ label: "record", json: data })
@@ -211,9 +218,11 @@ export function decodeMessage(row: Record<string, unknown>): NativeMessage {
     }
     case "compaction": {
       const status = requireString(data.status, `message ${id} compaction status`)
-      if (status === "completed") {
+      if (status === "completed" || status === "running") {
         const summary = requireString(data.summary, `message ${id} compaction summary`)
-        const render: RenderItem[] = [{ label: "summary", text: summary }]
+        const render: RenderItem[] = []
+        if (status === "running") render.push({ label: "status", text: status })
+        render.push({ label: "summary", text: summary })
         if (data.recent !== undefined) {
           render.push({ label: "recent", text: requireString(data.recent, `message ${id} compaction recent`) })
         }

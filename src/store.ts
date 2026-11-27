@@ -51,6 +51,8 @@ const V2_REQUIRED: Record<string, string[]> = {
   session_message: ["id", "session_id", "type", "seq", "time_created", "time_updated", "data"],
 }
 
+const V2_OPTIONAL_PART_COLUMNS = ["message_id", "session_id", "ordinal", "data"]
+
 function openError(error: unknown, context: string): FolioError {
   if (isSqliteBusy(error)) return new FolioError("E_DB_BUSY", `database is locked while ${context}`)
   return new FolioError("E_DB_OPEN", `cannot open database while ${context}: ${boundedMessage(error)}`)
@@ -127,6 +129,9 @@ export function openStore(file: string): Store {
       }
       requireColumns("session_v2", V2_REQUIRED.session_v2 ?? [])
       requireColumns("session_message", V2_REQUIRED.session_message ?? [])
+      if (has("session_part")) {
+        requireColumns("session_part", V2_OPTIONAL_PART_COLUMNS)
+      }
       if (has("session")) {
         // Only a real session/session_v2 overlap needs proven migration state.
         // Leftover message/part tables without a legacy session are ignored.

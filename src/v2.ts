@@ -8,6 +8,7 @@ import {
   optionalSafeInteger,
   parseModel,
   readFilters,
+  requireIdentifier,
   requireSafeInteger,
   requireString,
   searchFilters,
@@ -21,6 +22,27 @@ import {
 export type { ListQuery, SearchQuery, SessionRow } from "./session-sql.js"
 
 const MESSAGE_COLUMNS = ["id", "session_id", "type", "seq", "time_created", "time_updated", "data"].map(sqlText).join(", ")
+const PART_COLUMNS = ["ordinal", "data"].map(sqlText).join(", ")
+
+function hasSessionPartTable(store: Store): boolean {
+  return store.columns("session_part").size > 0
+}
+
+function preparePartStmt(store: Store) {
+  if (!hasSessionPartTable(store)) return null
+  return store.db.prepare(`SELECT ${PART_COLUMNS} FROM session_part WHERE message_id = ? ORDER BY ordinal ASC`)
+}
+
+function loadPartsForRow(
+  partStmt: ReturnType<Store["db"]["prepare"]> | null,
+  row: Record<string, unknown>,
+): Array<Record<string, unknown>> {
+  if (partStmt === null) return []
+  const nativeType = requireIdentifier(row.type, "message row type")
+  if (nativeType !== "assistant") return []
+  const messageID = requireIdentifier(row.id, "message row id")
+  return partStmt.all(messageID) as Array<Record<string, unknown>>
+}
 
 export function listSessions(store: Store, query: ListQuery): SessionRow[] {
   return listSessionRows(store, "session_v2", query)
@@ -102,6 +124,16 @@ export function sessionCounts(store: Store, id: string): Record<string, unknown>
       `message count in session ${id}`,
     )
   }
+  if (hasSessionPartTable(store)) {
+    const partRow = store.db.prepare("SELECT COUNT(*) AS count FROM session_part WHERE session_id = ?").get(id) as {
+      count: number
+    }
+    return {
+      messages: messageRow.count,
+      parts: requireSafeInteger(partRow.count, `part count in session ${id}`),
+      byType,
+    }
+  }
   return { messages: messageRow.count, byType }
 }
 
@@ -115,10 +147,14 @@ export function readMessages(
   const params: SqlParam[] = []
   const where = readFilters(sessionID, messageIDs, from, until, params)
   const sql = `SELECT ${MESSAGE_COLUMNS} FROM session_message WHERE ${where.join(" AND ")} ORDER BY seq ASC`
+  const partStmt = preparePartStmt(store)
   const rows = store.db.prepare(sql).iterate(...params)
   return {
     *[Symbol.iterator]() {
-      for (const row of rows) yield decodeMessage(row as Record<string, unknown>)
+      for (const row of rows) {
+        const record = row as Record<string, unknown>
+        yield decodeMessage(record, loadPartsForRow(partStmt, record))
+      }
     },
   }
 }
@@ -130,10 +166,14 @@ export function searchMessages(store: Store, query: SearchQuery): Iterable<Nativ
     `SELECT ${MESSAGE_COLUMNS} FROM session_message` +
     (where.length > 0 ? ` WHERE ${where.join(" AND ")}` : "") +
     ` ORDER BY ${searchOrder(query.order)}`
+  const partStmt = preparePartStmt(store)
   const rows = store.db.prepare(sql).iterate(...params)
   return {
     *[Symbol.iterator]() {
-      for (const row of rows) yield decodeMessage(row as Record<string, unknown>)
+      for (const row of rows) {
+        const record = row as Record<string, unknown>
+        yield decodeMessage(record, loadPartsForRow(partStmt, record))
+      }
     },
   }
 }
