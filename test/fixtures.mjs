@@ -121,6 +121,21 @@ CREATE TABLE IF NOT EXISTS "session_message" (
 CREATE UNIQUE INDEX IF NOT EXISTS "session_message_session_seq_idx" ON "session_message" ("session_id","seq");
 `
 
+export const V2_PART_SCHEMA = `
+CREATE TABLE IF NOT EXISTS "session_part" (
+  message_id text NOT NULL,
+  session_id text NOT NULL,
+  ordinal integer NOT NULL,
+  type text NOT NULL,
+  call_id text,
+  time_created integer NOT NULL,
+  time_updated integer NOT NULL,
+  data text NOT NULL,
+  PRIMARY KEY (message_id, ordinal)
+);
+CREATE INDEX IF NOT EXISTS "session_part_session_message_idx" ON "session_part" ("session_id","message_id","ordinal");
+`
+
 export function tmpRoot(prefix = "folio-test-") {
   return fs.mkdtempSync(path.join(os.tmpdir(), prefix))
 }
@@ -130,11 +145,12 @@ export function openWrite(file) {
   return new DatabaseSync(file)
 }
 
-export function makeDb(file, { v1 = false, v2 = false, kv = false, wal = false } = {}) {
+export function makeDb(file, { v1 = false, v2 = false, v2Parts = false, kv = false, wal = false } = {}) {
   const db = openWrite(file)
   if (wal) db.exec("PRAGMA journal_mode = WAL")
   if (v1) db.exec(V1_SCHEMA)
   if (v2) db.exec(V2_SCHEMA)
+  if (v2Parts) db.exec(V2_PART_SCHEMA)
   if (kv) db.exec(`CREATE TABLE "kv" (key text PRIMARY KEY, value text NOT NULL, time_created integer NOT NULL, time_updated integer NOT NULL);`)
   return db
 }
@@ -268,6 +284,20 @@ export function v2Message(db, input) {
     session_id: sessionID,
     type,
     seq,
+    time_created: timeCreated,
+    time_updated: timeUpdated ?? timeCreated,
+    data: JSON.stringify(data),
+  })
+}
+
+export function v2Part(db, input) {
+  const { messageID, sessionID, ordinal, type, callID = null, timeCreated, timeUpdated, data } = input
+  return ins(db, "session_part", {
+    message_id: messageID,
+    session_id: sessionID,
+    ordinal,
+    type: type ?? data.type,
+    call_id: callID ?? (data.type === "tool" ? data.id ?? null : null),
     time_created: timeCreated,
     time_updated: timeUpdated ?? timeCreated,
     data: JSON.stringify(data),
